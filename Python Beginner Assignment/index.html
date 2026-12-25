@@ -1,0 +1,272 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Student Management System</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<main class="container">
+
+    <h1>Student Management System</h1>
+    <p>Manage student records</p>
+
+    <section class="panel">
+
+        <h2 id="form-title">Add Student</h2>
+
+        <form id="student-form">
+
+            <input id="name"
+                   placeholder="Full Name"
+                   required>
+
+            <input id="email"
+                   type="email"
+                   placeholder="Email"
+                   required>
+
+            <input id="course"
+                   placeholder="Course"
+                   required>
+
+            <input id="age"
+                   type="number"
+                   min="1"
+                   max="120"
+                   placeholder="Age"
+                   required>
+
+            <button type="submit">Save Student</button>
+
+            <button type="button" id="cancel" hidden>
+                Cancel
+            </button>
+
+        </form>
+
+        <p id="message" role="status"></p>
+
+    </section>
+
+    <section class="panel">
+
+        <h2>Student Records</h2>
+
+        <div class="table-wrap">
+
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Course</th>
+                        <th>Age</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody id="students"></tbody>
+
+            </table>
+
+        </div>
+
+    </section>
+
+</main>
+
+<script>
+
+const el = id => document.getElementById(id);
+
+let editingId = null;
+
+async function request(url, method = "GET", data = null) {
+
+    const response = await fetch(url, {
+        method: method,
+
+        headers: {
+            "Content-Type": "application/json"
+        },
+
+        body: data ? JSON.stringify(data) : undefined
+    });
+
+    const result = response.status === 204
+        ? null
+        : await response.json();
+
+    if (!response.ok) {
+        throw new Error(result?.error || "Request failed");
+    }
+
+    return result;
+}
+
+
+function resetForm() {
+
+    editingId = null;
+
+    el("student-form").reset();
+
+    el("form-title").textContent = "Add Student";
+
+    el("cancel").hidden = true;
+}
+
+
+async function loadStudents() {
+
+    const records = await request("/students");
+
+    const tbody = el("students");
+
+    tbody.replaceChildren();
+
+    if (!records || records.length === 0) {
+
+        const row = tbody.insertRow();
+
+        const cell = row.insertCell();
+
+        cell.colSpan = 6;
+
+        cell.textContent = "No student records found";
+
+        return;
+    }
+
+    for (const student of records) {
+
+        const row = tbody.insertRow();
+
+        for (const key of ["id", "name", "email", "course", "age"]) {
+
+            row.insertCell().textContent = student[key];
+
+        }
+
+        const actions = row.insertCell();
+
+        const edit = document.createElement("button");
+
+        edit.textContent = "Edit";
+
+        edit.onclick = () => {
+
+            editingId = student.id;
+
+            for (const key of ["name", "email", "course", "age"]) {
+
+                el(key).value = student[key];
+
+            }
+
+            el("form-title").textContent = "Edit Student";
+
+            el("cancel").hidden = false;
+
+        };
+
+
+        const del = document.createElement("button");
+
+        del.textContent = "Delete";
+
+        del.className = "delete";
+
+        del.onclick = async () => {
+
+            if (!confirm("Delete this student?")) return;
+
+            try {
+
+                await request(`/students/${student.id}`, "DELETE");
+
+                resetForm();
+
+                await loadStudents();
+
+                el("message").textContent = "Student deleted successfully";
+
+            } catch (error) {
+
+                el("message").textContent = error.message;
+
+            }
+
+        };
+
+        actions.append(edit, del);
+
+    }
+
+}
+
+
+el("student-form").onsubmit = async event => {
+
+    event.preventDefault();
+
+    const data = {
+
+        name: el("name").value.trim(),
+
+        email: el("email").value.trim(),
+
+        course: el("course").value.trim(),
+
+        age: Number(el("age").value)
+
+    };
+
+    try {
+
+        const url = editingId === null
+            ? "/students"
+            : `/students/${editingId}`;
+
+        const method = editingId === null ? "POST" : "PUT";
+
+        await request(url, method, data);
+
+        resetForm();
+
+        await loadStudents();
+
+        el("message").textContent = "Student saved successfully";
+
+    } catch (error) {
+
+        el("message").textContent = error.message;
+
+    }
+
+};
+
+
+el("cancel").onclick = resetForm;
+
+
+loadStudents().catch(error => {
+
+    el("message").textContent = error.message;
+
+});
+
+</script>
+
+</body>
+</html>
